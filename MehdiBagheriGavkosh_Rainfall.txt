@@ -1,0 +1,142 @@
+
+@author: Mehdi Bagheri Gavkosh
+"""
+
+import pandas as pd
+
+def analyze_rainfall_data(file_path):
+    """
+    Analyzes rainfall data (in mm per ?-min interval) to extract event characteristics.
+    """
+    try:
+        # Load the data, skipping the first row which contains headers
+        df = pd.read_csv(
+            file_path,
+            header=None,
+            names=['???'], 
+            skiprows=1
+        )
+
+        # Combine date and time columns into a single datetime object
+        df['datetime'] = pd.to_datetime(df['datetime'], format='%d/%m/%Y %H:%M', errors='coerce')
+
+        # Drop rows where date/time conversion failed.
+        df.dropna(subset=['datetime'], inplace=True)
+        
+        # Convert numeric columns, turning errors into NaN, then filling with 0
+        df['q'] = pd.to_numeric(df['q'], errors='coerce')
+        df['rainfall_mm'] = pd.to_numeric(df['rainfall_mm'], errors='coerce')
+        df.fillna(0, inplace=True)
+
+    except FileNotFoundError:
+        print(f" {file_path}.")
+        return None
+    except Exception as e:
+        print(f": {e}")
+        return None
+
+    if df.empty:
+        print("??")
+        return None
+
+    # Set datetime as the index and ensure chronological order
+    df.set_index('datetime', inplace=True)
+    df.sort_index(inplace=True)
+
+    
+    rain_threshold = ??? 
+    min_dry_period = pd.Timedelta(hours=???)
+    df['is_raining'] = df['rainfall_mm'] > rain_threshold
+
+    if not df['is_raining'].any():
+        print("??")
+        return pd.DataFrame()
+
+    rainfall_periods = df[df['is_raining']].copy()
+    rainfall_periods['time_diff'] = rainfall_periods.index.to_series().diff()
+    is_new_event = rainfall_periods['time_diff'] > min_dry_period
+    rainfall_periods['final_event_id'] = is_new_event.cumsum()
+    rainfall_periods.reset_index(inplace=True)
+
+    
+    event_summary = rainfall_periods.groupby('final_event_id').agg(
+        start_time=('datetime', 'min'),
+        end_time=('datetime', 'max'),
+        total_rainfall_mm=('rainfall_mm', 'sum'),   
+        peak_rainfall_mm=('rainfall_mm', 'max'),   
+        peak_rainfall_time=('rainfall_mm', 'idxmax'),
+    )
+    event_summary['peak_rainfall_time'] = rainfall_periods.loc[event_summary['peak_rainfall_time'], 'datetime'].values
+
+    
+    timestep_seconds = ??? * 60  
+    timestep_hours = 1??? / 60   
+
+    
+    event_summary['peak_rainfall_mmh'] = event_summary['peak_rainfall_mm'] / timestep_hours
+    
+
+    duration_delta = event_summary['end_time'] - event_summary['start_time']
+    event_summary['duration_hr'] = (duration_delta.dt.total_seconds() + timestep_seconds) / 3600
+    
+    
+    event_summary['mean_rainfall_mmh'] = event_summary.apply(
+        lambda row: row['total_rainfall_mm'] / row['duration_hr'] if row['duration_hr'] > 0 else 0,
+        axis=1
+    )
+    
+    event_summary.reset_index(inplace=True)
+    event_summary['rain.eventn'] = event_summary['final_event_id'] + 1
+
+    
+    print("???")
+    
+    time_windows = {
+        '?h': pd.Timedelta(hours=??), '?h': pd.Timedelta(hours=?),
+        '?h': pd.Timedelta(hours=???), '?h': pd.Timedelta(hours=?),
+        '?d': pd.Timedelta(days=??), '?d': pd.Timedelta(days=?)
+    }
+    
+    antecedent_results = {f'anti.rain.mm{key}': [] for key in time_windows}
+
+    for index, event in event_summary.iterrows():
+        event_start_time = event['start_time']
+        
+        for key, time_delta in time_windows.items():
+            window_start = event_start_time - time_delta
+            window_end = event_start_time
+            antecedent_period_df = df.loc[window_start:window_end]
+          
+            antecedent_rainfall_mm = antecedent_period_df['rainfall_mm'].sum()
+            antecedent_results[f'anti.rain.mm{key}'].append(antecedent_rainfall_mm)
+
+    for col_name, values in antecedent_results.items():
+        event_summary[col_name] = values
+
+    final_table = event_summary.rename(columns={
+        'peak_rainfall_mmh': 'Rainfall Peak (mm/h)', 
+         'peak_rainfall_time': 'Rainfall Peak Time',
+        'peak_rainfall_mm': 'Rainfall Peak (mm)', '
+    })
+
+    final_column_order = [ 
+        'Rainfall Peak (mm/h)', 
+        'Rainfall Peak Time', 'Rainfall Peak (mm)',
+        , 'anti.rain.mm24h',
+       
+    ]
+    final_table = final_table[final_column_order]
+
+    return final_table
+
+if __name__ == '__main__':
+    input_file = r'????'
+    output_file = r'????'
+    
+    rainfall_analysis_results = analyze_rainfall_data(file_path=input_file)
+
+    if rainfall_analysis_results is not None and not rainfall_analysis_results.empty:
+        rainfall_analysis_results.to_excel(output_file, index=False)
+        print(f"SUCCESS: Analysis complete. Results saved to '{output_file}'")
+    else:
+        print("INFO: Analysis finished, but no rainfall events were identified to create an output file.") 

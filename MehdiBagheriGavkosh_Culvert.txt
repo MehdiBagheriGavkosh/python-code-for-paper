@@ -1,0 +1,51 @@
+
+"""
+Created by Mehdi Bagheri Gavkosh
+
+"""
+
+import pandas as pd
+import numpy as np
+import math
+
+# -----------------------------
+# Culvert parameters (rectangular)
+b = ?   # width (m)
+H = ?    # height (m)
+S = ? # slope 
+n = ? # Manning's n (It is a smooth concrete= 0.012-0.14)
+# -----------------------------
+
+def discharge_from_depth(h, b, H, S, n):
+    """Compute discharge Q (m³/s) from water depth h (m)."""
+    if h <= 0:
+        return 0.0
+    if h > H:
+        h = H  # full flow condition
+    
+    A = b * h                      # flow area (m²)
+    P = b + 2 * h                  # wetted perimeter (m)
+    R = A / P                      # hydraulic radius (m)
+    Q = (1 / n) * A * (R ** (2/3)) * (S ** 0.5)  # Manning's equation
+    return Q
+
+# -----------------------------
+# File paths (adjust if needed)
+input_file = r"Your Input excel file"
+output_file = r"Your Output excel file"
+# -----------------------------
+
+# Read input file
+df = pd.read_csv(input_file)
+
+# Ensure column names are correct
+if 'Water_Level_m' not in df.columns or 'datetime' not in df.columns:
+    raise ValueError("Input file must contain 'datetime' and 'Water_Level_m' columns.")
+
+# Calculate discharge
+df['Discharge_m3_s'] = df['Water_Level_m'].apply(lambda h: discharge_from_depth(h, b, H, S, n))
+
+# Save results to Excel
+df.to_excel(output_file, index=False)
+
+print("✅ Discharge calculated successfully and saved to:", output_file)
