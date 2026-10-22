@@ -1,0 +1,2676 @@
+# -*- coding: utf-8 -*-
+"""
+Created on Thu Oct 22 12:05:48 2026
+
+@author: mb1287
+"""
+
+# -*- coding: utf-8 -*-
+"""
+Created on Wed Oct 14 14:34:21 2026
+
+@author: mb1287
+"""
+
+# -*- coding: utf-8 -*-
+"""
+Created on Fri Oct  2 09:36:01 2026
+
+@author: mb1287
+"""
+
+# -*- coding: utf-8 -*-
+"""
+Created on Tue Sep 29 15:09:00 2026
+
+@author: mb1287
+"""
+
+# -*- coding: utf-8 -*-
+"""
+Created on Wed Sep  9 15:21:21 2026
+
+@author: mb1287
+"""
+
+# -*- coding: utf-8 -*-
+"""
+Created on Tue Sep  8 14:40:30 2026
+
+@author: mb1287
+"""
+
+# -*- coding: utf-8 -*-
+"""
+Created on Sun Aug 30 11:54:22 2026
+
+@author: mb1287
+"""
+
+# -*- coding: utf-8 -*-
+"""
+Created on Mon Aug 24 10:44:43 2026
+
+@author: mb1287
+"""
+
+# -*- coding: utf-8 -*-
+"""
+Created on Mon Aug 24 10:17:02 2026
+
+@author: mb1287
+"""
+
+# -*- coding: utf-8 -*-
+"""
+Created on Mon Aug 24 07:07:00 2026
+
+@author: mb1287
+"""
+
+# -*- coding: utf-8 -*-
+"""
+Created on Fri Aug 21 10:41:34 2026
+
+@author: mb1287
+"""
+
+import re
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import matplotlib.dates as mdates
+
+from matplotlib.lines import Line2D
+
+
+# ============================================================
+# USER INPUT
+# ============================================================
+
+EXCEL_PATH = Path(
+    r"C:\Users\mb1287\OneDrive - University of Exeter\0_PhD_Thesis\1-Articles\5. Modelling\Results\Final_Figures\6_Final_Results2\Stok\Final_Results_stok.xlsx"
+)
+
+# Save all outputs in the same folder as the Excel file
+OUTPUT_DIR = EXCEL_PATH.parent
+
+
+# ============================================================
+# FIGURE SETTINGS
+# ============================================================
+
+plt.rcParams.update({
+
+    "font.family": "Times New Roman",
+
+    "font.size": 13,
+
+    "axes.labelsize": 15,
+
+    "xtick.labelsize": 12,
+    "ytick.labelsize": 12,
+
+    "axes.edgecolor": "#333333",
+    "axes.linewidth": 1.1,
+
+    "legend.fontsize": 11,
+
+    "figure.dpi": 100,
+
+    "savefig.dpi": 300,
+
+    "savefig.bbox": "tight"
+})
+
+
+# ============================================================
+# SCENARIO ORDER
+# ============================================================
+
+SCENARIO_ORDER = [
+
+    "Baseline",
+
+    "DRIP",
+
+    "DI_25%",
+
+    "DI_50%",
+
+    "SI",
+
+    "S4a",
+
+    "S4b"
+]
+
+
+# ============================================================
+# SCENARIO COLOURS
+# Used for the two Raincloud plots
+# ============================================================
+
+SCENARIO_COLOURS = {
+
+    "Baseline": "#222222",
+
+    "DRIP": "#2E6FCE",
+
+    "DI_25%": "#EDC948",
+
+    "DI_50%": "#27B5C5",
+
+    "SI": "#E15759",
+
+    "S4a": "#59A14F",
+
+    "S4b": "#B07AA1"
+}
+
+
+SCENARIO_DISPLAY_NAMES = {
+
+    "Baseline": "S0",
+
+    "DRIP": "S1",
+
+    "DI_25%": "S2a",
+
+    "DI_50%": "S2b",
+
+    "SI": "S3",
+
+    "S4a": "S4a",
+
+    "S4b": "S4b"
+}
+
+
+# ============================================================
+# RETURN PERIOD MARKERS
+# Used in the Raincloud plots
+# ============================================================
+
+RETURN_PERIOD_MARKERS = {
+
+    "Q2": "o",
+
+    "Q5": "s",
+
+    "Q10": "D",
+
+    "Q20": "^",
+
+    "Q50": "v"
+}
+
+
+# ============================================================
+# RETURN PERIOD COLOURS
+# Used ONLY in the Dumbbell plot
+# ============================================================
+
+RETURN_PERIOD_COLOURS = {
+
+    "Q2": "#FDD49E",
+
+    "Q5": "#FDBB84",
+
+    "Q10": "#FC8D59",
+
+    "Q20": "#EF6548",
+
+    "Q50": "#B30000"
+}
+
+
+# ============================================================
+# HELPER FUNCTION
+# ============================================================
+
+def natural_return_period_key(name):
+
+    match = re.search(
+        r"(\d+)",
+        str(name)
+    )
+
+    if match:
+
+        return int(
+            match.group(1)
+        )
+
+    return float("inf")
+
+
+# ============================================================
+# STANDARDISE COLUMN NAMES
+# ============================================================
+
+def canonicalise_column_name(col):
+
+    original = str(col).strip()
+
+    normalised = (
+        original
+        .upper()
+        .replace(" ", "")
+        .replace("-", "")
+    )
+
+    if normalised in {
+        "DATETIME",
+        "DATE/TIME",
+        "DATE",
+        "TIME"
+    }:
+
+        return "DateTime"
+
+    if normalised == "BASELINE":
+
+        return "Baseline"
+
+    if normalised == "DRIP":
+
+        return "DRIP"
+
+    if normalised == "SI":
+
+        return "SI"
+
+    match = re.match(
+        r"DI_?(\d+)%?",
+        normalised
+    )
+
+    if match:
+
+        return f"DI_{match.group(1)}%"
+
+    return original
+
+
+# ============================================================
+# FIND RETURN-PERIOD SHEETS
+# ============================================================
+
+def find_return_period_sheets(excel_file):
+
+    xls = pd.ExcelFile(
+        excel_file,
+        engine="openpyxl"
+    )
+
+    sheets = [
+
+        sheet
+
+        for sheet in xls.sheet_names
+
+        if re.match(
+            r"^[Qq]\s*\d+",
+            str(sheet).strip()
+        )
+    ]
+
+    if not sheets:
+
+        raise ValueError(
+            "No return-period sheets such as Q2, Q5, Q10, Q20 or Q50 were found."
+        )
+
+    sheets = sorted(
+        sheets,
+        key=natural_return_period_key
+    )
+
+    return sheets
+
+
+# ============================================================
+# READ EACH SHEET
+# ============================================================
+
+def read_sheet(excel_file, sheet_name):
+
+    df = pd.read_excel(
+
+        excel_file,
+
+        sheet_name=sheet_name,
+
+        engine="openpyxl"
+    )
+
+    df = df.dropna(
+        axis=0,
+        how="all"
+    )
+
+    df = df.dropna(
+        axis=1,
+        how="all"
+    )
+
+    df.columns = [
+
+        canonicalise_column_name(c)
+
+        for c in df.columns
+    ]
+
+    if "DateTime" not in df.columns:
+
+        columns = list(
+            df.columns
+        )
+
+        columns[0] = "DateTime"
+
+        df.columns = columns
+
+    scenario_columns = [
+
+        c
+
+        for c in df.columns
+
+        if c != "DateTime"
+    ]
+
+    df["DateTime"] = pd.to_datetime(
+
+        df["DateTime"],
+
+        dayfirst=True,
+
+        errors="coerce"
+    )
+
+    for scenario in scenario_columns:
+
+        df[scenario] = pd.to_numeric(
+
+            df[scenario],
+
+            errors="coerce"
+        )
+
+    df = df.dropna(
+        subset=["DateTime"]
+    )
+
+    df = df.dropna(
+        subset=scenario_columns,
+        how="all"
+    )
+
+    df = df.sort_values(
+        "DateTime"
+    )
+
+    df = df.reset_index(
+        drop=True
+    )
+
+    return df
+
+
+# ============================================================
+# AUTOMATIC PEAK EXTRACTION
+# ============================================================
+
+def extract_peak_metrics(df, return_period):
+
+    available_scenarios = [
+
+        scenario
+
+        for scenario in SCENARIO_ORDER
+
+        if scenario in df.columns
+    ]
+
+    if "Baseline" not in available_scenarios:
+
+        raise ValueError(
+            f"Baseline column not found in sheet {return_period}."
+        )
+
+
+    # ========================================================
+    # EVENT START TIME
+    #
+    # IMPORTANT:
+    # Each return-period sheet uses its OWN first valid
+    # DateTime as the start of that hydrograph.
+    # ========================================================
+
+    event_start_time = df["DateTime"].iloc[0]
+
+
+    # ========================================================
+    # BASELINE PEAK
+    # ========================================================
+
+    baseline_data = df[
+        "Baseline"
+    ]
+
+    baseline_peak_index = baseline_data.idxmax()
+
+    baseline_peak_discharge = float(
+
+        df.loc[
+            baseline_peak_index,
+            "Baseline"
+        ]
+    )
+
+    baseline_peak_time = df.loc[
+
+        baseline_peak_index,
+
+        "DateTime"
+    ]
+
+
+    # ========================================================
+    # BASELINE TIME TO PEAK
+    # ========================================================
+
+    baseline_time_to_peak_min = (
+
+        baseline_peak_time
+        -
+        event_start_time
+
+    ).total_seconds() / 60.0
+
+
+    if baseline_time_to_peak_min <= 0:
+
+        raise ValueError(
+
+            f"\nInvalid baseline time-to-peak for {return_period}.\n"
+            f"Sheet start: {event_start_time}\n"
+            f"Baseline peak: {baseline_peak_time}\n"
+            f"Calculated baseline time-to-peak: "
+            f"{baseline_time_to_peak_min:.1f} min"
+        )
+
+
+    # ========================================================
+    # EACH SCENARIO
+    # ========================================================
+
+    records = []
+
+
+    for scenario in available_scenarios:
+
+        scenario_data = df[
+            scenario
+        ]
+
+        if scenario_data.dropna().empty:
+
+            continue
+
+
+        # ----------------------------------------------------
+        # PEAK DISCHARGE AND PEAK TIME
+        # ----------------------------------------------------
+
+        peak_index = scenario_data.idxmax()
+
+        peak_discharge = float(
+
+            df.loc[
+                peak_index,
+                scenario
+            ]
+        )
+
+        peak_time = df.loc[
+
+            peak_index,
+
+            "DateTime"
+        ]
+
+
+        # ----------------------------------------------------
+        # PEAK REDUCTION (%)
+        # ----------------------------------------------------
+
+        if baseline_peak_discharge != 0:
+
+            peak_reduction = (
+
+                (
+                    baseline_peak_discharge
+                    -
+                    peak_discharge
+                )
+
+                /
+
+                baseline_peak_discharge
+
+            ) * 100
+
+        else:
+
+            peak_reduction = np.nan
+
+
+        # ----------------------------------------------------
+        # SCENARIO TIME TO PEAK
+        # ----------------------------------------------------
+
+        scenario_time_to_peak_min = (
+
+            peak_time
+            -
+            event_start_time
+
+        ).total_seconds() / 60.0
+
+
+        # ----------------------------------------------------
+        # ABSOLUTE PEAK DELAY (MIN)
+        #
+        # Direct difference between scenario and Baseline
+        # peak times.
+        # ----------------------------------------------------
+
+        peak_delay = (
+
+            peak_time
+            -
+            baseline_peak_time
+
+        ).total_seconds() / 60.0
+
+
+        # ----------------------------------------------------
+        # RELATIVE DELAY IN TIME TO PEAK (%)
+        #
+        # Normalisation uses the Baseline time-to-peak
+        # calculated from the start of THIS SAME sheet.
+        # ----------------------------------------------------
+
+        peak_delay_pct = (
+
+            peak_delay
+            /
+            baseline_time_to_peak_min
+
+        ) * 100.0
+
+
+        # ----------------------------------------------------
+        # STORE RESULTS
+        # ----------------------------------------------------
+
+        records.append({
+
+            "ReturnPeriod":
+                return_period,
+
+            "Scenario":
+                scenario,
+
+            "PeakDischarge":
+                peak_discharge,
+
+            "PeakTime":
+                peak_time,
+
+            "EventStartTime":
+                event_start_time,
+
+            "BaselinePeakDischarge":
+                baseline_peak_discharge,
+
+            "BaselinePeakTime":
+                baseline_peak_time,
+
+            "BaselineTimeToPeakMin":
+                baseline_time_to_peak_min,
+
+            "ScenarioTimeToPeakMin":
+                scenario_time_to_peak_min,
+
+            "PeakReductionPct":
+                peak_reduction,
+
+            "PeakDelayMin":
+                peak_delay,
+
+            "PeakDelayPct":
+                peak_delay_pct
+        })
+
+
+    return pd.DataFrame(
+        records
+    )
+
+
+# ============================================================
+# RETURN-PERIOD LEGEND FOR RAINCLOUDS
+# ============================================================
+
+def create_return_period_handles(return_period_order):
+
+    handles = []
+
+    for rp in return_period_order:
+
+        marker = RETURN_PERIOD_MARKERS.get(
+
+            rp,
+
+            "o"
+        )
+
+        handle = Line2D(
+
+            [0],
+            [0],
+
+            marker=marker,
+
+            linestyle="None",
+
+            markerfacecolor="#666666",
+
+            markeredgecolor="white",
+
+            markeredgewidth=0.8,
+
+            markersize=9,
+
+            label=rp
+        )
+
+        handles.append(
+            handle
+        )
+
+    return handles
+
+
+# ============================================================
+# DRAW ONE RAINCLOUD
+# ============================================================
+
+def draw_raincloud(
+    ax,
+    summary_df,
+    variable,
+    ylabel
+):
+
+    scenarios = [
+
+        scenario
+
+        for scenario in SCENARIO_ORDER
+
+        if (
+            scenario != "Baseline"
+            and
+            scenario in summary_df["Scenario"].unique()
+        )
+    ]
+
+    positions = np.arange(
+        1,
+        len(scenarios) + 1
+    )
+
+    for position, scenario in zip(
+        positions,
+        scenarios
+    ):
+
+        subset = summary_df[
+
+            summary_df["Scenario"]
+            ==
+            scenario
+
+        ].copy()
+
+        subset["RP_order"] = (
+
+            subset["ReturnPeriod"]
+
+            .map(
+                natural_return_period_key
+            )
+        )
+
+        subset = subset.sort_values(
+            "RP_order"
+        )
+
+        values = (
+
+            subset[
+                variable
+            ]
+
+            .dropna()
+
+            .to_numpy(
+                dtype=float
+            )
+        )
+
+        if len(values) == 0:
+
+            continue
+
+        colour = SCENARIO_COLOURS[
+            scenario
+        ]
+
+        # ====================================================
+        # HALF VIOLIN
+        # ====================================================
+
+        if (
+            len(values) > 1
+            and
+            len(np.unique(values)) > 1
+        ):
+
+            violin = ax.violinplot(
+
+                [values],
+
+                positions=[
+                    position - 0.13
+                ],
+
+                widths=0.58,
+
+                showmeans=False,
+
+                showmedians=False,
+
+                showextrema=False
+            )
+
+            for body in violin["bodies"]:
+
+                body.set_facecolor(
+                    colour
+                )
+
+                body.set_edgecolor(
+                    colour
+                )
+
+                body.set_alpha(
+                    0.38
+                )
+
+                path = body.get_paths()[0]
+
+                vertices = path.vertices
+
+                centre = (
+                    position
+                    - 0.13
+                )
+
+                vertices[
+                    vertices[:, 0] > centre,
+                    0
+                ] = centre
+
+
+        # ====================================================
+        # BOXPLOT
+        # ====================================================
+
+        boxplot = ax.boxplot(
+
+            [values],
+
+            positions=[
+                position + 0.05
+            ],
+
+            widths=0.16,
+
+            patch_artist=True,
+
+            showfliers=False,
+
+            medianprops={
+                "color": "#111111",
+                "linewidth": 1.8
+            },
+
+            boxprops={
+                "facecolor": colour,
+                "edgecolor": "#333333",
+                "linewidth": 1.1,
+                "alpha": 0.80
+            },
+
+            whiskerprops={
+                "color": "#555555",
+                "linewidth": 1.1
+            },
+
+            capprops={
+                "color": "#555555",
+                "linewidth": 1.1
+            }
+        )
+
+
+        # ====================================================
+        # RAW RETURN-PERIOD VALUES
+        # ====================================================
+
+        point_offsets = np.linspace(
+
+            0.22,
+
+            0.36,
+
+            max(
+                len(subset),
+                1
+            )
+        )
+
+        point_counter = 0
+
+        for _, row in subset.iterrows():
+
+            value = row[
+                variable
+            ]
+
+            if pd.isna(value):
+
+                continue
+
+            return_period = row[
+                "ReturnPeriod"
+            ]
+
+            marker = RETURN_PERIOD_MARKERS.get(
+
+                return_period,
+
+                "o"
+            )
+
+            x_position = (
+
+                position
+
+                +
+
+                point_offsets[
+                    min(
+                        point_counter,
+                        len(point_offsets) - 1
+                    )
+                ]
+            )
+
+            ax.scatter(
+
+                x_position,
+
+                value,
+
+                s=70,
+
+                marker=marker,
+
+                facecolor=colour,
+
+                edgecolor="white",
+
+                linewidth=0.9,
+
+                alpha=0.98,
+
+                zorder=5
+            )
+
+            point_counter += 1
+
+
+    # ========================================================
+    # AXIS FORMATTING
+    # ========================================================
+
+    ax.set_xticks(
+        positions
+    )
+
+    ax.set_xticklabels(
+
+        [
+            SCENARIO_DISPLAY_NAMES.get(
+                scenario,
+                scenario
+            )
+            for scenario in scenarios
+        ],
+
+        rotation=35,
+
+        ha="right"
+    )
+
+    ax.set_xlabel(
+        "Scenario"
+    )
+
+    ax.set_ylabel(
+        ylabel
+    )
+
+    ax.grid(
+
+        axis="y",
+
+        linestyle="--",
+
+        linewidth=0.8,
+
+        alpha=0.28
+    )
+
+    ax.set_axisbelow(
+        True
+    )
+
+    ax.set_xlim(
+        0.45,
+        len(scenarios) + 0.65
+    )
+
+
+# ============================================================
+# FIGURE 1
+# PEAK REDUCTION RAINCLOUD
+# ============================================================
+
+def plot_peak_reduction_raincloud(
+    summary_df,
+    return_period_order,
+    output_dir
+):
+
+    fig, ax = plt.subplots(
+
+        figsize=(11, 7.5)
+    )
+
+    draw_raincloud(
+
+        ax,
+
+        summary_df,
+
+        variable="PeakReductionPct",
+
+        ylabel="Peak Flow Reduction (%)"
+    )
+
+    handles = create_return_period_handles(
+        return_period_order
+    )
+
+    legend = ax.legend(
+
+        handles=handles,
+
+        title="Return period",
+
+        loc="upper center",
+
+        bbox_to_anchor=(
+            0.50,
+            -0.20
+        ),
+
+        ncol=len(handles),
+
+        frameon=False,
+
+        columnspacing=1.7,
+
+        handletextpad=0.5
+    )
+
+    legend.get_title().set_fontweight(
+        "bold"
+    )
+
+    plt.tight_layout()
+
+    output_file = (
+
+        output_dir
+
+        /
+
+        "peak_reduction_raincloud.png"
+    )
+
+    fig.savefig(
+
+        output_file,
+
+        dpi=300,
+
+        bbox_inches="tight",
+
+        facecolor="white"
+    )
+
+    plt.close(
+        fig
+    )
+
+    print(
+        f"\nPeak-reduction Raincloud saved to:\n{output_file}"
+    )
+
+
+# ============================================================
+# FIGURE 2
+# PEAK DELAY RAINCLOUD (PERCENTAGE)
+# ============================================================
+
+def plot_relative_peak_delay_raincloud(
+    summary_df,
+    return_period_order,
+    output_dir
+):
+
+    fig, ax = plt.subplots(
+
+        figsize=(11, 7.5)
+    )
+
+    # ========================================================
+    # RELATIVE PEAK DELAY AGAINST NO-NFM (BASELINE) (%)
+    #
+    # PeakDelayPct is calculated for each return-period sheet
+    # in extract_peak_metrics() as:
+    #
+    #     (scenario peak time - Baseline peak time)
+    #     / (Baseline peak time - event start time) * 100
+    #
+    # Use the existing per-return-period value directly.
+    # ========================================================
+
+
+    draw_raincloud(
+
+        ax,
+
+        summary_df,
+
+        variable="PeakDelayPct",
+
+        ylabel="Time-to-peak delay (%)"
+    )
+
+    handles = create_return_period_handles(
+        return_period_order
+    )
+
+    legend = ax.legend(
+
+        handles=handles,
+
+        title="Return period",
+
+        loc="upper center",
+
+        bbox_to_anchor=(
+            0.50,
+            -0.20
+        ),
+
+        ncol=len(handles),
+
+        frameon=False,
+
+        columnspacing=1.7,
+
+        handletextpad=0.5
+    )
+
+    legend.get_title().set_fontweight(
+        "bold"
+    )
+
+    plt.tight_layout()
+
+    output_file = (
+
+        output_dir
+
+        /
+
+        "relative_peak_delay_raincloud.png"
+    )
+
+    fig.savefig(
+
+        output_file,
+
+        dpi=300,
+
+        bbox_inches="tight",
+
+        facecolor="white"
+    )
+
+    plt.close(
+        fig
+    )
+
+    print(
+        f"\nPeak-delay percentage Raincloud saved to:\n{output_file}"
+    )
+
+
+# ============================================================
+# FIGURE 3
+# VERTICAL GROUPED DUMBBELL:
+# PEAK REDUCTION vs RELATIVE PEAK DELAY
+# ============================================================
+
+def plot_peak_reduction_delay_dumbbell(
+    summary_df,
+    return_period_order,
+    output_dir
+):
+
+    dumbbell_scenarios = [
+
+        scenario
+
+        for scenario in SCENARIO_ORDER
+
+        if (
+            scenario != "Baseline"
+            and
+            scenario in summary_df["Scenario"].unique()
+        )
+    ]
+
+    # ========================================================
+    # USE THE SAME DELAY-PERCENTAGE DEFINITION AS FIGURE 2
+    #
+    # PeakDelayPct is calculated separately for each return-
+    # period sheet as PeakDelayMin / BaselineTimeToPeakMin * 100.
+    # Use that existing value without maximum-delay normalisation.
+    # ========================================================
+
+    plot_df = summary_df.copy()
+
+
+    fig, ax = plt.subplots(
+
+        figsize=(11, 7.5)
+    )
+
+    peak_reduction_colour = "#2E6FCE"
+
+    relative_delay_colour = "#F28E2B"
+
+    # Darker orange used only for the numerical labels
+    relative_delay_text_colour = "#C85A00"
+
+    connecting_line_colour = "#777777"
+
+    x_positions = []
+
+    x_labels = []
+
+    group_centres = []
+
+    group_separators = []
+
+    plotted_values = []
+
+    current_x = 0
+
+    group_gap = 1.0
+
+    for scenario_index, scenario in enumerate(
+        dumbbell_scenarios
+    ):
+
+        scenario_positions = []
+
+        for rp in return_period_order:
+
+            x_positions.append(
+                current_x
+            )
+
+            x_labels.append(
+                rp
+            )
+
+            scenario_positions.append(
+                current_x
+            )
+
+            subset = plot_df[
+
+                (plot_df["Scenario"] == scenario)
+
+                &
+
+                (plot_df["ReturnPeriod"] == rp)
+
+            ]
+
+            if not subset.empty:
+
+                row = subset.iloc[0]
+
+                peak_reduction = row[
+                    "PeakReductionPct"
+                ]
+
+                relative_delay = row[
+                    "PeakDelayPct"
+                ]
+
+                if (
+                    not pd.isna(peak_reduction)
+                    and
+                    not pd.isna(relative_delay)
+                ):
+
+                    peak_reduction = float(
+                        peak_reduction
+                    )
+
+                    relative_delay = float(
+                        relative_delay
+                    )
+
+                    plotted_values.extend(
+                        [peak_reduction, relative_delay]
+                    )
+
+                    ax.plot(
+
+                        [
+                            current_x,
+                            current_x
+                        ],
+
+                        [
+                            peak_reduction,
+                            relative_delay
+                        ],
+
+                        color=connecting_line_colour,
+
+                        linewidth=1.3,
+
+                        alpha=0.75,
+
+                        zorder=1
+                    )
+
+                    ax.scatter(
+
+                        current_x,
+
+                        peak_reduction,
+
+                        s=85,
+
+                        marker="o",
+
+                        facecolor=peak_reduction_colour,
+
+                        edgecolor="white",
+
+                        linewidth=0.8,
+
+                        zorder=3
+                    )
+
+                    ax.scatter(
+
+                        current_x,
+
+                        relative_delay,
+
+                        s=85,
+
+                        marker="o",
+
+                        facecolor=relative_delay_colour,
+
+                        edgecolor="white",
+
+                        linewidth=0.8,
+
+                        zorder=3
+                    )
+
+                    value_gap = abs(
+                        peak_reduction - relative_delay
+                    )
+
+                    if value_gap < 3:
+                        upper_offset = 14
+                        lower_offset = -14
+                    else:
+                        upper_offset = 9
+                        lower_offset = -9
+
+                    if peak_reduction >= relative_delay:
+
+                        ax.annotate(
+
+                            f"{peak_reduction:.1f}",
+
+                            xy=(
+                                current_x,
+                                peak_reduction
+                            ),
+
+                            xytext=(
+                                0,
+                                upper_offset
+                            ),
+
+                            textcoords="offset points",
+
+                            ha="center",
+
+                            va="bottom",
+
+                            color=peak_reduction_colour,
+
+                            fontsize=10,
+
+                            clip_on=False
+                        )
+
+                        ax.annotate(
+
+                            f"{relative_delay:.1f}",
+
+                            xy=(
+                                current_x,
+                                relative_delay
+                            ),
+
+                            xytext=(
+                                0,
+                                lower_offset
+                            ),
+
+                            textcoords="offset points",
+
+                            ha="center",
+
+                            va="top",
+
+                            color=relative_delay_text_colour,
+
+                            fontsize=10,
+
+                            clip_on=False
+                        )
+
+                    else:
+
+                        ax.annotate(
+
+                            f"{relative_delay:.1f}",
+
+                            xy=(
+                                current_x,
+                                relative_delay
+                            ),
+
+                            xytext=(
+                                0,
+                                upper_offset
+                            ),
+
+                            textcoords="offset points",
+
+                            ha="center",
+
+                            va="bottom",
+
+                            color=relative_delay_text_colour,
+
+                            fontsize=10,
+
+                            clip_on=False
+                        )
+
+                        ax.annotate(
+
+                            f"{peak_reduction:.1f}",
+
+                            xy=(
+                                current_x,
+                                peak_reduction
+                            ),
+
+                            xytext=(
+                                0,
+                                lower_offset
+                            ),
+
+                            textcoords="offset points",
+
+                            ha="center",
+
+                            va="top",
+
+                            color=peak_reduction_colour,
+
+                            fontsize=10,
+
+                            clip_on=False
+                        )
+
+            current_x += 1
+
+        group_centres.append(
+
+            (
+                scenario,
+
+                np.mean(
+                    scenario_positions
+                )
+            )
+        )
+
+        if scenario_index < len(
+            dumbbell_scenarios
+        ) - 1:
+
+            separator_position = (
+
+                current_x
+                -
+                0.5
+                +
+                group_gap / 2
+            )
+
+            group_separators.append(
+                separator_position
+            )
+
+            current_x += group_gap
+
+    ax.set_xticks(
+        x_positions
+    )
+
+    ax.set_xticklabels(
+
+        x_labels,
+
+        rotation=45,
+
+        ha="right"
+    )
+
+    for scenario, centre in group_centres:
+
+        ax.text(
+
+            centre,
+
+            -0.10,
+
+            SCENARIO_DISPLAY_NAMES.get(
+                scenario,
+                scenario
+            ),
+
+            transform=ax.get_xaxis_transform(),
+
+            ha="center",
+
+            va="top",
+
+            fontweight="bold",
+
+            fontsize=13,
+
+            clip_on=False
+        )
+
+    for separator_position in group_separators:
+
+        ax.plot(
+
+            [
+                separator_position,
+                separator_position
+            ],
+
+            [
+                -0.015,
+                -0.13
+            ],
+
+            transform=ax.get_xaxis_transform(),
+
+            color="#AAAAAA",
+
+            linewidth=1.0,
+
+            clip_on=False
+        )
+
+    ax.set_ylabel(
+        "Relative Change (%)"
+    )
+
+    if x_positions:
+
+        ax.set_xlim(
+
+            min(x_positions) - 0.5,
+
+            max(x_positions) + 0.5
+        )
+
+    if plotted_values:
+
+        ax.set_ylim(
+            min(plotted_values) - 6,
+            max(plotted_values) + 6
+        )
+
+    ax.grid(
+
+        axis="y",
+
+        linestyle="--",
+
+        linewidth=0.8,
+
+        alpha=0.28
+    )
+
+    ax.set_axisbelow(
+        True
+    )
+
+    metric_handles = [
+
+        Line2D(
+
+            [0],
+            [0],
+
+            marker="o",
+
+            linestyle="None",
+
+            markerfacecolor=peak_reduction_colour,
+
+            markeredgecolor="white",
+
+            markeredgewidth=0.8,
+
+            markersize=9,
+
+            label="Peak flow reduction"
+        ),
+
+        Line2D(
+
+            [0],
+            [0],
+
+            marker="o",
+
+            linestyle="None",
+
+            markerfacecolor=relative_delay_colour,
+
+            markeredgecolor="white",
+
+            markeredgewidth=0.8,
+
+            markersize=9,
+
+            label="Time-to-peak delay"
+        )
+    ]
+
+    metric_legend = ax.legend(
+
+        handles=metric_handles,
+
+        title="Metric",
+
+        loc="upper center",
+
+        bbox_to_anchor=(
+            0.50,
+            -0.20
+        ),
+
+        ncol=2,
+
+        frameon=False,
+
+        columnspacing=2.0,
+
+        handletextpad=0.6
+    )
+
+    metric_legend.get_title().set_fontweight(
+        "bold"
+    )
+
+    plt.tight_layout()
+
+    output_file = (
+
+        output_dir
+
+        /
+
+        "peak_reduction_vs_relative_delay_dumbbell.png"
+    )
+
+    fig.savefig(
+
+        output_file,
+
+        dpi=300,
+
+        bbox_inches="tight",
+
+        facecolor="white"
+    )
+
+    plt.close(
+        fig
+    )
+
+    print(
+        f"\nDumbbell figure saved to:\n{output_file}"
+    )
+
+
+# ============================================================
+# FIGURE 4
+# MULTI-PANEL SCATTER-LINE HYDROGRAPHS
+# ONE PANEL FOR EACH RETURN-PERIOD SHEET
+# ============================================================
+
+def plot_all_return_period_hydrographs(
+    excel_file,
+    return_period_order,
+    output_dir
+):
+
+    # ========================================================
+    # READ THE ORIGINAL DATA FROM EACH RETURN-PERIOD SHEET
+    #
+    # IMPORTANT:
+    # This figure uses the same read_sheet() function as the
+    # existing analysis. No values are recalculated, rescaled,
+    # normalised or otherwise modified for this figure.
+    # ========================================================
+
+    sheet_data = {}
+
+    all_scenarios = []
+
+    for sheet_name in return_period_order:
+
+        df = read_sheet(
+            excel_file,
+            sheet_name
+        )
+
+        sheet_data[sheet_name] = df
+
+        for column in df.columns:
+
+            if (
+                column != "DateTime"
+                and
+                column not in all_scenarios
+            ):
+
+                all_scenarios.append(
+                    column
+                )
+
+
+    # ========================================================
+    # KEEP THE EXISTING SCENARIO ORDER WHERE POSSIBLE
+    # AND THEN INCLUDE ANY ADDITIONAL DATA COLUMNS
+    # ========================================================
+
+    scenarios = [
+
+        scenario
+
+        for scenario in SCENARIO_ORDER
+
+        if scenario in all_scenarios
+    ]
+
+    scenarios.extend([
+
+        scenario
+
+        for scenario in all_scenarios
+
+        if scenario not in scenarios
+    ])
+
+
+    # ========================================================
+    # COLOURS
+    #
+    # The established scenario colours are retained exactly.
+    # If an additional scenario column exists in the workbook,
+    # a distinct fallback colour is assigned only for this new
+    # figure so that every data column can still be plotted.
+    # ========================================================
+
+    scenario_colours = dict(
+        SCENARIO_COLOURS
+    )
+
+    extra_scenarios = [
+
+        scenario
+
+        for scenario in scenarios
+
+        if scenario not in scenario_colours
+    ]
+
+    fallback_cmap = plt.get_cmap(
+        "tab20"
+    )
+
+    for index, scenario in enumerate(
+        extra_scenarios
+    ):
+
+        scenario_colours[scenario] = fallback_cmap(
+            index % 20
+        )
+
+
+    # ========================================================
+    # DYNAMIC MULTI-PANEL LAYOUT
+    # ========================================================
+
+    n_panels = len(
+        return_period_order
+    )
+
+    if n_panels == 0:
+
+        return
+
+    if n_panels == 1:
+
+        ncols = 1
+
+    else:
+
+        ncols = 2
+
+    nrows = int(
+        np.ceil(
+            n_panels / ncols
+        )
+    )
+
+    fig, axes = plt.subplots(
+
+        nrows,
+        ncols,
+
+        figsize=(
+            19,
+            6.2 * nrows
+        ),
+
+        squeeze=False
+    )
+
+    axes = axes.flatten()
+
+
+    # ========================================================
+    # PLOT EACH SHEET AS ONE SCATTER-LINE PANEL
+    # ========================================================
+
+    for panel_index, sheet_name in enumerate(
+        return_period_order
+    ):
+
+        ax = axes[
+            panel_index
+        ]
+
+        df = sheet_data[
+            sheet_name
+        ]
+
+        for scenario in scenarios:
+
+            if scenario not in df.columns:
+
+                continue
+
+            valid = df[[
+                "DateTime",
+                scenario
+            ]].dropna()
+
+            if valid.empty:
+
+                continue
+
+            colour = scenario_colours[
+                scenario
+            ]
+
+            # ------------------------------------------------
+            # CONNECTING LINE
+            # ------------------------------------------------
+
+            ax.plot(
+
+                valid["DateTime"],
+                valid[scenario],
+
+                color=colour,
+
+                linewidth=1.35,
+
+                alpha=0.95,
+
+                zorder=2
+            )
+
+            # ------------------------------------------------
+            # SCATTER POINTS
+            # ------------------------------------------------
+
+            ax.scatter(
+
+                valid["DateTime"],
+                valid[scenario],
+
+                s=13,
+
+                marker="o",
+
+                facecolor=colour,
+
+                edgecolor="white",
+
+                linewidth=0.35,
+
+                alpha=0.95,
+
+                zorder=3
+            )
+
+
+        # ====================================================
+        # PEAK ZOOM INSET
+        #
+        # The inset is based only on the original values in
+        # this sheet. It identifies the peak of every plotted
+        # scenario and magnifies the common peak region without
+        # changing, smoothing or rescaling the source data.
+        # ====================================================
+
+        peak_indices = []
+
+        peak_values = []
+
+        for scenario in scenarios:
+
+            if scenario not in df.columns:
+
+                continue
+
+            valid = df[[
+                "DateTime",
+                scenario
+            ]].dropna()
+
+            if valid.empty:
+
+                continue
+
+            peak_index = valid[scenario].idxmax()
+
+            peak_indices.append(
+                int(peak_index)
+            )
+
+            peak_values.append(
+                float(
+                    df.loc[
+                        peak_index,
+                        scenario
+                    ]
+                )
+            )
+
+
+        if peak_indices and peak_values:
+
+            # ------------------------------------------------
+            # X RANGE AROUND ALL SCENARIO PEAKS
+            # ------------------------------------------------
+
+            peak_index_min = min(
+                peak_indices
+            )
+
+            peak_index_max = max(
+                peak_indices
+            )
+
+            index_padding = max(
+                3,
+                int(
+                    round(
+                        len(df) * 0.025
+                    )
+                )
+            )
+
+            zoom_start_index = max(
+                0,
+                peak_index_min - index_padding
+            )
+
+            zoom_end_index = min(
+                len(df) - 1,
+                peak_index_max + index_padding
+            )
+
+            zoom_start_time = df.loc[
+                zoom_start_index,
+                "DateTime"
+            ]
+
+            zoom_end_time = df.loc[
+                zoom_end_index,
+                "DateTime"
+            ]
+
+
+            # ------------------------------------------------
+            # Y RANGE AROUND ALL SCENARIO PEAK VALUES
+            # ------------------------------------------------
+
+            peak_y_min = min(
+                peak_values
+            )
+
+            peak_y_max = max(
+                peak_values
+            )
+
+            peak_y_range = (
+                peak_y_max
+                -
+                peak_y_min
+            )
+
+            y_padding = max(
+                peak_y_range * 0.60,
+                abs(peak_y_max) * 0.015,
+                1.0e-9
+            )
+
+
+            # ------------------------------------------------
+            # CREATE THE INSET ON THE RIGHT OF THIS PANEL
+            # ------------------------------------------------
+
+            inset_ax = ax.inset_axes([
+                0.48,
+                0.38,
+                0.49,
+                0.56
+            ])
+
+
+            for scenario in scenarios:
+
+                if scenario not in df.columns:
+
+                    continue
+
+                valid = df[[
+                    "DateTime",
+                    scenario
+                ]].dropna()
+
+                if valid.empty:
+
+                    continue
+
+                colour = scenario_colours[
+                    scenario
+                ]
+
+                inset_ax.plot(
+
+                    valid["DateTime"],
+                    valid[scenario],
+
+                    color=colour,
+
+                    linewidth=1.35,
+
+                    alpha=0.95,
+
+                    zorder=2
+                )
+
+                inset_ax.scatter(
+
+                    valid["DateTime"],
+                    valid[scenario],
+
+                    s=10,
+
+                    marker="o",
+
+                    facecolor=colour,
+
+                    edgecolor="white",
+
+                    linewidth=0.30,
+
+                    alpha=0.95,
+
+                    zorder=3
+                )
+
+
+            inset_ax.set_xlim(
+                zoom_start_time,
+                zoom_end_time
+            )
+
+            vertical_shift = y_padding * 0.35
+
+            inset_ax.set_ylim(
+                peak_y_min - (y_padding * 1.35) - vertical_shift,
+                peak_y_max + y_padding - vertical_shift
+            )
+
+
+            # ------------------------------------------------
+            # INSET DATE/TIME FORMATTING
+            # ------------------------------------------------
+
+            inset_date_locator = mdates.AutoDateLocator(
+                minticks=2,
+                maxticks=3
+            )
+
+            inset_date_formatter = mdates.ConciseDateFormatter(
+                inset_date_locator,
+                show_offset=False
+            )
+
+            inset_ax.xaxis.set_major_locator(
+                inset_date_locator
+            )
+
+            inset_ax.xaxis.set_major_formatter(
+                inset_date_formatter
+            )
+
+            inset_ax.tick_params(
+                axis="x",
+                rotation=0,
+                labelsize=12
+            )
+
+            inset_ax.tick_params(
+                axis="y",
+                labelsize=12
+            )
+
+            inset_ax.xaxis.get_offset_text().set_visible(False)
+
+            inset_ax.yaxis.get_offset_text().set_fontsize(12)
+
+
+            # ------------------------------------------------
+            # INSET APPEARANCE
+            # ------------------------------------------------
+
+            inset_ax.grid(
+
+                axis="y",
+
+                linestyle="--",
+
+                linewidth=0.7,
+
+                alpha=0.22
+            )
+
+            inset_ax.set_axisbelow(
+                True
+            )
+
+            inset_ax.set_facecolor(
+                "white"
+            )
+
+            inset_ax.set_zorder(
+                10
+            )
+
+
+            # ------------------------------------------------
+            # SHOW THE MAGNIFIED REGION ON THE MAIN PANEL
+            # ------------------------------------------------
+
+            inset_indicator = ax.indicate_inset_zoom(
+
+                inset_ax,
+
+                edgecolor="#555555",
+
+                alpha=0.85,
+
+                linewidth=1.0
+            )
+
+            for connector in inset_indicator.connectors:
+
+                connector.set_visible(
+                    False
+                )
+
+            # Keep the zoom-region rectangle strictly inside
+            # the visible bounds of the main panel.
+            inset_indicator.rectangle.set_clip_on(
+                True
+            )
+
+            inset_indicator.rectangle.set_clip_path(
+                ax.patch
+            )
+
+
+        # ====================================================
+        # PANEL TITLE = SHEET NAME
+        # ====================================================
+
+        ax.set_title(
+
+            str(sheet_name),
+
+            fontsize=19,
+
+            fontweight="bold",
+
+            pad=8
+        )
+
+
+        # ====================================================
+        # DATE/TIME AXIS FORMATTING
+        # ====================================================
+
+        date_locator = mdates.AutoDateLocator(
+            minticks=3,
+            maxticks=6
+        )
+
+        date_formatter = mdates.ConciseDateFormatter(
+            date_locator,
+            show_offset=False
+        )
+
+        ax.xaxis.set_major_locator(
+            date_locator
+        )
+
+        ax.xaxis.set_major_formatter(
+            date_formatter
+        )
+
+        ax.tick_params(
+            axis="x",
+            rotation=25,
+            labelsize=16
+        )
+
+        ax.tick_params(
+            axis="y",
+            labelsize=16
+        )
+
+        # Hide the extra date text at the bottom-right of each main panel
+        ax.xaxis.get_offset_text().set_visible(False)
+        ax.yaxis.get_offset_text().set_fontsize(16)
+
+
+        # ====================================================
+        # AXIS AND GRID FORMATTING
+        # ====================================================
+
+        ax.grid(
+
+            axis="y",
+
+            linestyle="--",
+
+            linewidth=0.8,
+
+            alpha=0.28
+        )
+
+        ax.set_axisbelow(
+            True
+        )
+
+        ax.set_ylabel(
+            r"Discharge (m$^3$ s$^{-1}$)",
+            fontsize=19
+        )
+
+        ax.set_xlabel(
+            "Time",
+            fontsize=19
+        )
+
+        ax.margins(
+            x=0.01
+        )
+
+
+    # ========================================================
+    # KEEP THE FIRST UNUSED PANEL FOR THE SHARED LEGEND
+    # ========================================================
+
+    legend_ax = None
+
+    if n_panels < len(axes):
+
+        legend_ax = axes[n_panels]
+
+        legend_ax.axis(
+            "off"
+        )
+
+        for unused_index in range(
+            n_panels + 1,
+            len(axes)
+        ):
+
+            fig.delaxes(
+                axes[unused_index]
+            )
+
+
+    # ========================================================
+    # ONE SHARED LEGEND FOR THE ENTIRE FIGURE
+    # ========================================================
+
+    legend_handles = []
+
+    for scenario in scenarios:
+
+        colour = scenario_colours[
+            scenario
+        ]
+
+        legend_handles.append(
+
+            Line2D(
+
+                [0],
+                [0],
+
+                color=colour,
+
+                linewidth=1.35,
+
+                marker="o",
+
+                markerfacecolor=colour,
+
+                markeredgecolor="white",
+
+                markeredgewidth=0.5,
+
+                markersize=6,
+
+                label=SCENARIO_DISPLAY_NAMES.get(
+                    scenario,
+                    scenario
+                )
+            )
+        )
+
+
+    if legend_handles:
+
+        if legend_ax is not None:
+
+            legend = legend_ax.legend(
+
+                handles=legend_handles,
+
+                title="Scenario",
+
+                loc="upper center",
+
+                bbox_to_anchor=(
+                    0.50,
+                    0.98
+                ),
+
+                ncol=int(np.ceil(len(legend_handles) / 2)),
+
+                frameon=False,
+
+                columnspacing=2.0,
+
+                handletextpad=0.7,
+
+                fontsize=17,
+
+                title_fontsize=18
+            )
+
+        else:
+
+            legend = fig.legend(
+
+                handles=legend_handles,
+
+                title="Scenario",
+
+                loc="lower center",
+
+                bbox_to_anchor=(
+                    0.50,
+                    0.012
+                ),
+
+                ncol=int(np.ceil(len(legend_handles) / 2)),
+
+                frameon=False,
+
+                columnspacing=1.8,
+
+                handletextpad=0.6,
+
+                fontsize=17,
+
+                title_fontsize=18
+            )
+
+        legend.get_title().set_fontweight(
+            "bold"
+        )
+
+
+    # ========================================================
+    # FINAL LAYOUT AND EXPORT
+    # ========================================================
+
+    plt.tight_layout(
+        rect=[
+            0.02,
+            0.02,
+            1.0,
+            1.0
+        ],
+        h_pad=2.0,
+        w_pad=1.8
+    )
+
+    output_file = (
+        output_dir
+        /
+        "all_return_period_hydrographs.png"
+    )
+
+    fig.savefig(
+
+        output_file,
+
+        dpi=300,
+
+        bbox_inches="tight",
+
+        facecolor="white"
+    )
+
+    plt.close(
+        fig
+    )
+
+
+# ============================================================
+# MAIN
+# ============================================================
+
+def main():
+
+    if not EXCEL_PATH.exists():
+
+        raise FileNotFoundError(
+
+            f"\nExcel file not found:\n{EXCEL_PATH}"
+        )
+
+    OUTPUT_DIR.mkdir(
+
+        parents=True,
+
+        exist_ok=True
+    )
+
+    return_period_sheets = find_return_period_sheets(
+
+        EXCEL_PATH
+    )
+
+    print(
+        "\nDetected return-period sheets:"
+    )
+
+    print(
+        return_period_sheets
+    )
+
+    all_metrics = []
+
+    for sheet_name in return_period_sheets:
+
+        print(
+            f"Processing {sheet_name}..."
+        )
+
+        df = read_sheet(
+
+            EXCEL_PATH,
+
+            sheet_name
+        )
+
+        metrics = extract_peak_metrics(
+
+            df,
+
+            sheet_name
+        )
+
+        all_metrics.append(
+            metrics
+        )
+
+    summary_df = pd.concat(
+
+        all_metrics,
+
+        ignore_index=True
+    )
+
+    summary_file = (
+
+        OUTPUT_DIR
+
+        /
+
+        "extracted_peak_metrics_by_return_period.xlsx"
+    )
+
+    summary_df.to_excel(
+
+        summary_file,
+
+        index=False
+    )
+
+    print(
+        f"\nExtracted peak metrics saved to:\n{summary_file}"
+    )
+
+    plot_peak_reduction_raincloud(
+
+        summary_df,
+
+        return_period_sheets,
+
+        OUTPUT_DIR
+    )
+
+    plot_relative_peak_delay_raincloud(
+
+        summary_df,
+
+        return_period_sheets,
+
+        OUTPUT_DIR
+    )
+
+    plot_peak_reduction_delay_dumbbell(
+
+        summary_df,
+
+        return_period_sheets,
+
+        OUTPUT_DIR
+    )
+
+    plot_all_return_period_hydrographs(
+
+        EXCEL_PATH,
+
+        return_period_sheets,
+
+        OUTPUT_DIR
+    )
+
+    print(
+        "\n=============================================="
+    )
+
+    print(
+        "Analysis completed successfully."
+    )
+
+    print(
+        "All four figures were saved separately."
+    )
+
+    print(
+        "Image resolution: 300 dpi"
+    )
+
+    print(
+        "\nGenerated figures:"
+    )
+
+    print(
+        "1. peak_reduction_raincloud.png"
+    )
+
+    print(
+        "2. relative_peak_delay_raincloud.png"
+    )
+
+    print(
+        "3. peak_reduction_vs_relative_delay_dumbbell.png"
+    )
+
+    print(
+        "4. all_return_period_hydrographs.png"
+    )
+
+    print(
+        "==============================================\n"
+    )
+
+
+# ============================================================
+# RUN
+# ============================================================
+
+if __name__ == "__main__":
+
+    main()

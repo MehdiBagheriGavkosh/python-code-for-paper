@@ -1,0 +1,462 @@
+# -*- coding: utf-8 -*-
+"""
+Created on Thu Aug 20 12:17:41 2026
+
+@author: mb1287
+"""
+
+# ================================================================
+# Box plots of HEC-RAS model performance
+# Separate analysis for T and S catchments
+# Author: Mehdi Bagheri Gavkosh
+# ================================================================
+
+import os
+import pandas as pd
+import matplotlib.pyplot as plt
+from matplotlib.patches import Patch, Rectangle
+
+
+# ================================================================
+# 0. FONT
+# ================================================================
+
+plt.rcParams.update({
+    "font.family": "Times New Roman",
+    "font.serif": ["Times New Roman"],
+    "mathtext.fontset": "custom",
+    "mathtext.rm": "Times New Roman",
+    "mathtext.it": "Times New Roman:italic",
+    "mathtext.bf": "Times New Roman:bold"
+})
+
+
+# ================================================================
+# 1. FILE PATH
+# ================================================================
+
+file_path = r"C:\Users\mb1287\OneDrive - University of Exeter\0_PhD_Thesis\1-Articles\5. Modelling\Results\Final_Figures\MEHDI.CSV"
+
+output_folder = r"C:\Users\mb1287\OneDrive - University of Exeter\0_PhD_Thesis\1-Articles\5. Modelling\Results\Final_Figures"
+
+# Make sure the output folder exists
+os.makedirs(output_folder, exist_ok=True)
+
+
+# ================================================================
+# 2. CREATE THE DATA TABLE
+#    Run this section once to create MEHDI.CSV
+# ================================================================
+
+data = {
+    "Event ID": [
+        "T1", "T7", "T9", "T10",
+        "T2", "T6", "T8",
+        "S4", "S5", "S12", "S13", "S7",
+        "S3", "S9", "S10", "S11"
+    ],
+
+    "Model use (C/V)": [
+        "C", "C", "C", "C",
+        "V", "V", "V",
+        "C", "C", "C", "C", "C",
+        "V", "V", "V", "V"
+    ],
+
+    "Obs Peak discharge (m3 s-1)": [
+        0.326, 0.260, 0.147, 0.181,
+        0.298, 0.264, 0.310,
+        0.046, 0.050, 0.200, 0.188, 0.074,
+        0.144, 0.140, 0.081, 0.125
+    ],
+
+    "Sim Peak discharge (m3 s-1)": [
+        0.328, 0.273, 0.173, 0.211,
+        0.305, 0.299, 0.318,
+        0.047, 0.059, 0.208, 0.206, 0.079,
+        0.145, 0.148, 0.056, 0.138
+    ],
+
+    "RMSE": [
+        0.011, 0.017, 0.013, 0.010,
+        0.008, 0.015, 0.020,
+        0.001, 0.002, 0.010, 0.018, 0.004,
+        0.001, 0.013, 0.010, 0.010
+    ],
+
+    "MAE": [
+        0.007, 0.013, 0.015, 0.010,
+        0.006, 0.019, 0.018,
+        0.002, 0.002, 0.009, 0.012, 0.007,
+        0.002, 0.010, 0.006, 0.009
+    ],
+
+    "NSE": [
+        0.96, 0.83, 0.23, 0.50,
+        0.97, 0.86, 0.89,
+        0.74, 0.76, 0.72, 0.32, 0.51,
+        0.99, 0.78, 0.38, 0.71
+    ],
+
+    "R2": [
+        0.96, 0.85, 0.87, 0.86,
+        0.98, 0.91, 0.90,
+        0.80, 0.83, 0.90, 0.90, 0.93,
+        0.99, 0.91, 0.83, 0.90
+    ],
+
+    "Delta T (min)": [
+        0, 15, 15, 45,
+        15, 15, 15,
+        5, 0, 15, 5, 5,
+        5, 0, 10, 0
+    ],
+
+    "Delta Qp (m3 s-1)": [
+        0.002, 0.013, 0.026, 0.030,
+        0.007, 0.035, 0.008,
+        0.001, 0.004, 0.008, 0.018, 0.005,
+        0.001, 0.008, -0.025, 0.013
+    ]
+}
+
+
+df_original = pd.DataFrame(data)
+
+# Save the table as CSV
+df_original.to_csv(file_path, index=False)
+
+print("CSV table created successfully:")
+print(file_path)
+
+
+# ================================================================
+# 3. READ DATA FROM THE CSV FILE
+# ================================================================
+
+df = pd.read_csv(file_path)
+
+print("\nData read from CSV:")
+print(df)
+
+
+# ================================================================
+# 4. IDENTIFY CATCHMENT
+# ================================================================
+
+# T-events belong to catchment T
+# S-events belong to catchment S
+
+df["Catchment"] = df["Event ID"].str[0]
+
+
+# ================================================================
+# 5. VARIABLES TO PLOT
+# ================================================================
+
+variables = [
+    "RMSE",
+    "MAE",
+    "NSE",
+    "R2",
+    "Delta T (min)",
+    "Delta Qp (m3 s-1)"
+]
+
+
+plot_titles = [
+    "RMSE",
+    "MAE",
+    "NSE",
+    "R²",
+    "ΔT (min)",
+    "ΔQₚ (m³ s⁻¹)"
+]
+
+
+y_labels = [
+    "RMSE",
+    "MAE",
+    "NSE",
+    r"$R^2$",
+    r"$\Delta T$ (min)",
+    r"$\Delta Q_p$ (m$^3$ s$^{-1}$)"
+]
+
+
+# ================================================================
+# 6. COLOURS
+# ================================================================
+
+colour_C = "#2E73B8"   # Blue
+colour_V = "#F57C15"   # Orange
+
+
+# ================================================================
+# 7. CREATE FIGURE
+# ================================================================
+
+fig, axes = plt.subplots(
+    nrows=2,
+    ncols=6,
+    figsize=(25.5, 12.2)
+)
+
+
+# ================================================================
+# 8. DRAW BOXPLOTS
+# ================================================================
+
+catchments = ["T", "S"]
+
+for row, catchment in enumerate(catchments):
+
+    catchment_data = df[df["Catchment"] == catchment]
+
+    C_data = catchment_data[
+        catchment_data["Model use (C/V)"] == "C"
+    ]
+
+    V_data = catchment_data[
+        catchment_data["Model use (C/V)"] == "V"
+    ]
+
+    for col, variable in enumerate(variables):
+
+        ax = axes[row, col]
+
+        values_C = C_data[variable].dropna().values
+        values_V = V_data[variable].dropna().values
+
+        # --------------------------------------------------------
+        # Box plot
+        # --------------------------------------------------------
+
+        bp = ax.boxplot(
+            [values_C, values_V],
+            positions=[1, 2],
+            widths=0.45,
+            patch_artist=True,
+            showfliers=True,
+            medianprops=dict(
+                color="black",
+                linewidth=1.5
+            ),
+            whiskerprops=dict(
+                color="black",
+                linewidth=1.1
+            ),
+            capprops=dict(
+                color="black",
+                linewidth=1.1
+            ),
+            flierprops=dict(
+                marker="o",
+                markerfacecolor="white",
+                markeredgecolor="black",
+                markersize=5
+            )
+        )
+
+        # Box colours
+        bp["boxes"][0].set_facecolor(colour_C)
+        bp["boxes"][1].set_facecolor(colour_V)
+
+        bp["boxes"][0].set_edgecolor("black")
+        bp["boxes"][1].set_edgecolor("black")
+
+        bp["boxes"][0].set_linewidth(1.0)
+        bp["boxes"][1].set_linewidth(1.0)
+
+        # --------------------------------------------------------
+        # Axes formatting
+        # --------------------------------------------------------
+
+        if row == 0:
+            ax.set_xticks([])
+        else:
+            ax.set_xticks([1, 2])
+            ax.set_xticklabels(
+                ["C", "E"],
+                fontsize=20
+            )
+
+            ax.set_xlabel(
+                "Model use",
+                fontsize=20
+            )
+
+        ax.set_ylabel(
+            y_labels[col],
+            fontsize=20
+        )
+
+        if row == 0:
+            ax.set_title(
+                plot_titles[col],
+                fontsize=23,
+                fontweight="bold",
+                pad=10
+            )
+
+        # Horizontal grid only
+        ax.yaxis.grid(
+            True,
+            linestyle="--",
+            linewidth=0.6,
+            alpha=0.45
+        )
+
+        ax.xaxis.grid(False)
+
+        # Remove top and right borders
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+
+        ax.spines["left"].set_linewidth(0.8)
+        ax.spines["bottom"].set_linewidth(0.8)
+
+        ax.tick_params(
+            axis="both",
+            labelsize=19
+        )
+
+
+# ================================================================
+# 9. STANDARDISE AXIS LIMITS
+# ================================================================
+
+# RMSE
+for row in range(2):
+    axes[row, 0].set_ylim(0, 0.025)
+
+# MAE
+for row in range(2):
+    axes[row, 1].set_ylim(0, 0.025)
+
+# NSE
+for row in range(2):
+    axes[row, 2].set_ylim(0, 1.05)
+
+# R2
+for row in range(2):
+    axes[row, 3].set_ylim(0, 1.05)
+
+# Delta T
+for row in range(2):
+    axes[row, 4].set_ylim(-10, 50)
+
+# Delta Qp
+for row in range(2):
+    axes[row, 5].set_ylim(-0.04, 0.04)
+
+
+# ================================================================
+# 10. CATCHMENT HEADINGS
+# ================================================================
+
+for row, label in enumerate(["Tattiscombe", "Stokeinteignhead"]):
+
+    pos = axes[row, 0].get_position()
+
+    strip = Rectangle(
+        (0.006, pos.y0),
+        0.021,
+        pos.height,
+        transform=fig.transFigure,
+        facecolor="#F2F2F2",
+        edgecolor="#D0D0D0",
+        linewidth=0.8
+    )
+
+    fig.add_artist(strip)
+
+    fig.text(
+        0.0165,
+        pos.y0 + pos.height / 2,
+        label,
+        ha="center",
+        va="center",
+        rotation=90,
+        fontsize=26,
+        fontweight="bold"
+    )
+
+
+# ================================================================
+# 11. LEGEND
+# ================================================================
+
+legend_elements = [
+    Patch(
+        facecolor=colour_C,
+        edgecolor="black",
+        label="C = Calibration"
+    ),
+    Patch(
+        facecolor=colour_V,
+        edgecolor="black",
+        label="E = Evaluation"
+    )
+]
+
+
+fig.legend(
+    handles=legend_elements,
+    loc="lower center",
+    ncol=2,
+    frameon=False,
+    fontsize=21,
+    bbox_to_anchor=(0.5, 0.005)
+)
+
+
+# ================================================================
+# 12. SPACING
+# ================================================================
+
+plt.subplots_adjust(
+    left=0.079,
+    right=0.995,
+    top=0.90,
+    bottom=0.15,
+    wspace=0.36,
+    hspace=0.22
+)
+
+
+# ================================================================
+# 13. SAVE FIGURE AT 700 DPI
+# ================================================================
+
+png_path = r"C:\Users\mb1287\OneDrive - University of Exeter\0_PhD_Thesis\1-Articles\5. Modelling\Results\Final_Figures\Model_Performance_Boxplots_T_and_S.png"
+
+tiff_path = r"C:\Users\mb1287\OneDrive - University of Exeter\0_PhD_Thesis\1-Articles\5. Modelling\Results\Final_Figures\Model_Performance_Boxplots_T_and_S.tiff"
+
+
+plt.savefig(
+    png_path,
+    dpi=700,
+    bbox_inches="tight"
+)
+
+plt.savefig(
+    tiff_path,
+    dpi=700,
+    bbox_inches="tight"
+)
+
+
+print("\nFigures saved successfully:")
+print(png_path)
+print(tiff_path)
+
+print("\nPNG exists:", os.path.exists(png_path))
+print("TIFF exists:", os.path.exists(tiff_path))
+
+
+# ================================================================
+# 14. SHOW FIGURE
+# ================================================================
+
+plt.show()
